@@ -723,6 +723,71 @@
             color: #4b5563;
         }
 
+        .card-meta-badges,
+        .row-right-meta {
+            display: inline-flex;
+            align-items: center;
+            justify-content: flex-end;
+            gap: 6px;
+            flex-shrink: 0;
+        }
+
+        .region-badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 0.72rem;
+            font-weight: 700;
+            line-height: 1.25;
+            white-space: nowrap;
+            flex-shrink: 0;
+            background: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+        }
+
+        .region-badge--sm {
+            padding: 2px 7px;
+            font-size: 0.68rem;
+        }
+
+        .region-badge.is-north {
+            background: #dbeafe;
+            color: #1d4ed8;
+            border-color: #bfdbfe;
+        }
+
+        .region-badge.is-central {
+            background: #ecfccb;
+            color: #3f6212;
+            border-color: #d9f99d;
+        }
+
+        .region-badge.is-south {
+            background: #ffedd5;
+            color: #c2410c;
+            border-color: #fed7aa;
+        }
+
+        .region-badge.is-east {
+            background: #cffafe;
+            color: #0e7490;
+            border-color: #a5f3fc;
+        }
+
+        .region-badge.is-island {
+            background: #f3e8ff;
+            color: #7e22ce;
+            border-color: #e9d5ff;
+        }
+
+        .region-badge.is-overseas {
+            background: #fce7f3;
+            color: #be185d;
+            border-color: #fbcfe8;
+        }
+
         .card-title {
             font-size: 1.02rem;
             font-weight: 700;
@@ -2400,6 +2465,123 @@
                 .sort((a, b) => a.floor - b.floor);
         }
 
+        const GROUP_REGION_META = {
+            '北部': { cls: 'is-north' },
+            '中部': { cls: 'is-central' },
+            '南部': { cls: 'is-south' },
+            '東部': { cls: 'is-east' },
+            '離島': { cls: 'is-island' },
+            '國外': { cls: 'is-overseas' }
+        };
+
+        function detectGroupRegion(locObj) {
+            if (!locObj || typeof locObj !== 'object') return '';
+            const address = String(locObj.address || '').trim();
+            const name = String(locObj.name || '').trim();
+            if (!address && !name) return '';
+
+            const mapTwCityToRegion = (cityToken, fullText) => {
+                const c = String(cityToken || '').replace(/臺/g, '台').replace(/县/g, '縣').replace(/门/g, '門').replace(/连/g, '連').replace(/兰/g, '蘭').replace(/义/g, '義').replace(/东/g, '東').replace(/莲/g, '蓮');
+                if (/澎湖|金門|連江|馬祖/.test(c)) return '離島';
+                if (/屏東/.test(c)) {
+                    if (/琉球[鄉乡]|小琉球/i.test(fullText)) return '離島';
+                    return '南部';
+                }
+                if (/台東/.test(c)) {
+                    if (/綠島|绿岛|蘭嶼|兰屿/i.test(fullText)) return '離島';
+                    return '東部';
+                }
+                if (/基隆|台北|新北|桃園|新竹|宜蘭/.test(c)) return '北部';
+                if (/苗栗|台中|彰化|南投|雲林/.test(c)) return '中部';
+                if (/嘉義|台南|高雄/.test(c)) return '南部';
+                if (/花蓮/.test(c)) return '東部';
+                return '';
+            };
+
+            const matchEnglishTwRegion = (text) => {
+                if (/\b(?:Penghu|Kinmen|Lienchiang|Matsu|Xiaoliuqiu|Liuqiu|Ludao|Green\s+Island|Lanyu|Orchid\s+Island)\b/i.test(text)) return '離島';
+                if (/\b(?:Keelung|New\s+Taipei|Taipei|Taoyuan|Hsinchu|Yilan|Ilan)\b/i.test(text)) return '北部';
+                if (/\b(?:Miaoli|Taichung|Changhua|Nantou|Yunlin)\b/i.test(text)) return '中部';
+                if (/\b(?:Chiayi|Tainan|Kaohsiung|Pingtung)\b/i.test(text)) return '南部';
+                if (/\b(?:Hualien|Taitung)\b/i.test(text)) return '東部';
+                return '';
+            };
+
+            const twAdminCityPattern = '([台臺]北[市縣]?|新北市|基隆市|桃園[市縣]|新竹[市縣]|宜蘭[縣县]|宜兰[縣县]|苗栗[縣县]|[台臺]中[市縣]|彰化[縣县]|南投[縣县]|雲林[縣县]|云林[縣县]|嘉義[市縣]|嘉义[市縣]|[台臺]南[市縣]|高雄[市縣]|屏東[縣县]|屏东[縣县]|花蓮[縣县]|花莲[縣县]|[台臺][東东][縣县]|澎湖[縣县]|金[門门][縣县]|[連连]江[縣县])';
+            const combinedText = address + ' ' + name;
+
+            if (address) {
+                const prefixRegex = new RegExp('^(?:\\d{3,6}[\\s,，]*)?(?:(?:[台臺][灣彎]|Taiwan)[\\s,，]*)?' + twAdminCityPattern, 'i');
+                const prefixMatch = address.match(prefixRegex);
+                if (prefixMatch) {
+                    const region = mapTwCityToRegion(prefixMatch[1], combinedText);
+                    if (region) return region;
+                }
+
+                const strictCityRegex = new RegExp(twAdminCityPattern);
+                const strictMatch = address.match(strictCityRegex);
+                if (strictMatch) {
+                    const region = mapTwCityToRegion(strictMatch[1], combinedText);
+                    if (region) return region;
+                }
+
+                if (/(?:琉球[鄉乡]|小琉球|綠島[鄉乡]|绿岛[鄉乡]|蘭嶼[鄉乡]|兰屿[鄉乡]|馬祖)/.test(address)) {
+                    return '離島';
+                }
+
+                const enAddrRegion = matchEnglishTwRegion(address);
+                if (enAddrRegion) return enAddrRegion;
+
+                if (!/(?:[台臺][灣彎]|Taiwan)/i.test(address)) {
+                    return '國外';
+                }
+            }
+
+            if (name) {
+                const nameStrictMatch = name.match(new RegExp(twAdminCityPattern));
+                if (nameStrictMatch) {
+                    const region = mapTwCityToRegion(nameStrictMatch[1], combinedText);
+                    if (region) return region;
+                }
+                if (/(?:澎湖|金門|金门|連江|连江|馬祖|小琉球|琉球[鄉乡]|綠島|绿岛|蘭嶼|兰屿)(?![街路巷弄段道])/.test(name)) return '離島';
+                if (/(?:基隆|[台臺]北|新北|桃園|新竹|宜蘭|宜兰)(?![街路巷弄段道])/.test(name)) return '北部';
+                if (/(?:苗栗|[台臺]中|彰化|南投|雲林|云林)(?![街路巷弄段道])/.test(name)) return '中部';
+                if (/(?:嘉義|嘉义|[台臺]南|高雄|屏東|屏东)(?![街路巷弄段道])/.test(name)) return '南部';
+                if (/(?:花蓮|花莲|[台臺][東东])(?![街路巷弄段道])/.test(name)) return '東部';
+
+                const enNameRegion = matchEnglishTwRegion(name);
+                if (enNameRegion) return enNameRegion;
+            }
+
+            if (/^(?:[台臺][灣彎]|Taiwan)$/i.test(address || name)) {
+                return '';
+            }
+            return '國外';
+        }
+
+        function renderRegionBadgeHtml(region, extraClass) {
+            const clean = String(region || '').trim();
+            if (!clean) return '';
+            const meta = GROUP_REGION_META[clean];
+            const cls = ['region-badge', meta ? meta.cls : '', extraClass || ''].filter(Boolean).join(' ');
+            return `<span class="${cls}">${escapeHtml(clean)}</span>`;
+        }
+
+        function applyRegionBadgeEl(el, region) {
+            if (!el) return;
+            const clean = String(region || '').trim();
+            if (!clean) {
+                el.textContent = '';
+                el.className = 'region-badge';
+                el.style.display = 'none';
+                return;
+            }
+            const meta = GROUP_REGION_META[clean];
+            el.textContent = clean;
+            el.className = ['region-badge', meta ? meta.cls : ''].filter(Boolean).join(' ');
+            el.style.display = 'inline-flex';
+        }
+
         function normalizeRecord(raw, idx) {
             const content = String(raw && raw.content ? raw.content : '').replace(/\r\n?/g, '\n');
             const lines = content.split('\n');
@@ -2424,6 +2606,10 @@
             const endType = String(raw && raw.endType ? raw.endType : '').trim() || '已結束';
             const locationRaw = String(raw && raw.location ? raw.location : '').replace(/\r\n?/g, '\n').trim();
             const locLines = locationRaw ? locationRaw.split('\n').map(l => l.trim()).filter(Boolean) : [];
+            const locationName = locLines[0] || '';
+            const locationAddress = locLines.slice(1).join(' ');
+            const region = String(raw && raw.region ? raw.region : '').trim()
+                || ((locationName || locationAddress) ? detectGroupRegion({ name: locationName, address: locationAddress }) : '');
 
             return {
                 _idx: idx,
@@ -2445,8 +2631,11 @@
                 joinersLower: joiners.map(j => j.toLowerCase()),
                 endType: endType,
                 locationRaw: locationRaw,
-                locationName: locLines[0] || '',
-                locationAddress: locLines.slice(1).join(' '),
+                locationName: locationName,
+                locationAddress: locationAddress,
+                locationLower: (locationName + ' ' + locationAddress).toLowerCase(),
+                region: region,
+                regionLower: region.toLowerCase(),
                 albumFolderId: String(raw && raw.albumFolderId ? raw.albumFolderId : '').trim(),
                 comments: normalizeComments(raw && raw.comments)
             };
@@ -2541,7 +2730,9 @@
                 if (kwLower) {
                     const hitTitle = rec.titleLower.includes(kwLower);
                     const hitContent = rec.contentLower.includes(kwLower);
-                    if (!hitTitle && !hitContent) continue;
+                    const hitLocation = rec.locationLower.includes(kwLower);
+                    const hitRegion = rec.regionLower.includes(kwLower);
+                    if (!hitTitle && !hitContent && !hitLocation && !hitRegion) continue;
                 }
 
                 let matchedAsHost = false;
@@ -2664,6 +2855,8 @@
                 const cardCmtHtml = `<span class="meta-tag" data-cmt-card="${escapeHtml(rec.rowKey)}" style="${totalFloors > 0 ? '' : 'display:none;'}">💬 ${totalFloors}</span>`;
                 const rowAlbumHtml = `<span data-album-row="${escapeHtml(rec.rowKey)}">${rec.albumFolderId ? ' · 📷 相簿' : ''}</span>`;
                 const cardAlbumHtml = `<span class="meta-tag" data-album-card="${escapeHtml(rec.rowKey)}" style="${rec.albumFolderId ? '' : 'display:none;'}">📷 相簿</span>`;
+                const regionBadgeHtml = renderRegionBadgeHtml(rec.region);
+                const regionBadgeSmHtml = renderRegionBadgeHtml(rec.region, 'region-badge--sm');
 
                 if (isCompact) {
                     const compactDate = (rec.startTime ? rec.startTime.split(' ')[0] : rec.hostDate) || '未記錄';
@@ -2700,7 +2893,10 @@
                                     ${compactRoleHtml}
                                 </div>
                             </div>
-                            <span class="row-chevron" aria-hidden="true">›</span>
+                            <div class="row-right-meta">
+                                ${regionBadgeSmHtml}
+                                <span class="row-chevron" aria-hidden="true">›</span>
+                            </div>
                         </div>
                     `;
                     return;
@@ -2736,7 +2932,10 @@
                              onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();selectGroupItem(${globalPos});}">
                         <div class="card-meta-top">
                             <span class="time-badge">📅 ${escapeHtml(rec.shortTime)}</span>
-                            <span class="status-badge ${statusClass}">${escapeHtml(rec.endType)}</span>
+                            <div class="card-meta-badges">
+                                ${regionBadgeHtml}
+                                <span class="status-badge ${statusClass}">${escapeHtml(rec.endType)}</span>
+                            </div>
                         </div>
                         <div class="card-title">${titleHtml}</div>
                         <div class="card-snippet">${snippetHtml}</div>
@@ -2923,6 +3122,7 @@
             const isEarlyClosed = rec.endType === '提前關團';
             statusEl.textContent = rec.endType;
             statusEl.className = `status-badge ${isEarlyClosed ? 'status-closed' : 'status-done'}`;
+            applyRegionBadgeEl(document.getElementById(`${prefix}RegionBadge`), rec.region);
 
             document.getElementById(`${prefix}TopTime`).textContent = `📅 ${rec.shortTime}`;
             document.getElementById(`${prefix}Title`).innerHTML = highlightText(rec.title, kw);
@@ -3667,10 +3867,10 @@
                 <input type="search"
                        id="keywordInput"
                        class="search-input"
-                       placeholder="搜尋標題或內文關鍵字..."
+                       placeholder="搜尋標題、內文、地點或區域..."
                        autocomplete="off"
                        enterkeyhint="search"
-                       aria-label="搜尋標題或內文關鍵字">
+                       aria-label="搜尋標題、內文、地點或區域">
                 <button type="button" id="clearKeywordBtn" class="btn-clear-input" aria-label="清除關鍵字">✕</button>
             </div>
 
@@ -3774,6 +3974,7 @@
                     <div class="sheet-header-meta">
                         <span id="paneTopTime" class="time-badge"></span>
                         <span id="paneStatusBadge" class="status-badge"></span>
+                        <span id="paneRegionBadge" class="region-badge" style="display: none;"></span>
                     </div>
                     <span class="pane-kbd-hint">可用 ↑ ↓ 鍵切換</span>
                 </div>
@@ -3832,6 +4033,7 @@
                 <div class="sheet-header-meta">
                     <span id="detailTopTime" class="time-badge"></span>
                     <span id="detailStatusBadge" class="status-badge"></span>
+                    <span id="detailRegionBadge" class="region-badge" style="display: none;"></span>
                 </div>
                 <button type="button" class="sheet-close-btn" onclick="closeDetailModal()" aria-label="關閉詳情">✕</button>
             </div>
