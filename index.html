@@ -1979,6 +1979,7 @@
         };
 
         let searchDebounceTimer = null;
+        let pendingHistoryDeepLink = null;
 
         function extractQueryParam(param) {
             const urlParams = new URLSearchParams(window.location.search);
@@ -1987,12 +1988,64 @@
             const stateStr = urlParams.get('liff.state');
             if (stateStr) {
                 try {
-                    const decoded = decodeURIComponent(stateStr);
-                    const m = decoded.match(new RegExp('[?&]' + param + '=([^&#]+)'));
-                    if (m) return m[1];
+                    let normalizedState = stateStr;
+                    if (!normalizedState.includes('=') && normalizedState.includes('%3D')) {
+                        normalizedState = decodeURIComponent(normalizedState);
+                    }
+                    const hashCut = normalizedState.indexOf('#');
+                    if (hashCut !== -1) normalizedState = normalizedState.slice(0, hashCut);
+                    const qIdx = normalizedState.indexOf('?');
+                    const queryPart = qIdx !== -1 ? normalizedState.slice(qIdx + 1) : normalizedState.replace(/^[/?]+/, '');
+                    if (queryPart) {
+                        const sParams = new URLSearchParams(queryPart);
+                        const sVal = sParams.get(param);
+                        if (sVal) return sVal;
+                    }
                 } catch (e) {}
             }
             return '';
+        }
+
+        function captureInitialHistoryDeepLink() {
+            const reqRow = extractQueryParam('historyRow') || extractQueryParam('rowIndex');
+            const reqKey = extractQueryParam('historyKey') || extractQueryParam('rowKey');
+            if (reqRow || reqKey) {
+                pendingHistoryDeepLink = {
+                    rowIndex: reqRow ? (parseInt(reqRow, 10) || 0) : 0,
+                    rowKey: reqKey ? String(reqKey).trim() : ''
+                };
+            }
+        }
+
+        function consumeHistoryDeepLink() {
+            if (!pendingHistoryDeepLink || !filteredRecords.length) return;
+            const target = pendingHistoryDeepLink;
+            pendingHistoryDeepLink = null;
+
+            let pos = -1;
+            if (target.rowKey) {
+                if (target.rowIndex > 0) {
+                    pos = filteredRecords.findIndex(e => e.record.rowIndex === target.rowIndex && e.record.rowKey === target.rowKey);
+                }
+                if (pos === -1) {
+                    pos = filteredRecords.findIndex(e => e.record.rowKey === target.rowKey);
+                }
+            }
+            if (pos === -1 && target.rowIndex > 0) {
+                pos = filteredRecords.findIndex(e => e.record.rowIndex === target.rowIndex);
+            }
+            if (pos === -1) return;
+
+            while (pos >= renderedCount && renderedCount < filteredRecords.length) {
+                renderNextBatch();
+            }
+            selectGroupItem(pos);
+            const targetEl = document.querySelector(`#historyList [data-pos="${pos}"]`);
+            if (targetEl && typeof targetEl.scrollIntoView === 'function') {
+                setTimeout(() => {
+                    try { targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+                }, 60);
+            }
         }
 
         function unlockAuthenticatedApp() {
@@ -2001,6 +2054,7 @@
             if (gate) gate.hidden = true;
             if (!historyStarted) {
                 historyStarted = true;
+                captureInitialHistoryDeepLink();
                 syncDesktopLayoutMode();
                 loadAllHistory();
             }
@@ -2396,6 +2450,7 @@
                 allRecords = response.historyList.map((item, idx) => normalizeRecord(item, idx));
                 hideSkeletonAndReveal();
                 applyFiltersAndRender();
+                consumeHistoryDeepLink();
             }, (err) => {
                 isLoading = false;
                 showLoadError('載入失敗：' + err);
